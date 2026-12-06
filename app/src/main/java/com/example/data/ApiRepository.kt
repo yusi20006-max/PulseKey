@@ -5,11 +5,49 @@ import com.example.network.HealthEngine
 import com.example.network.HealthResult
 import com.example.network.InferenceResult
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
-class ApiRepository(private val apiDao: ApiDao) {
-    val allEndpoints: Flow<List<ApiEndpointEntity>> = apiDao.getAllEndpoints()
+class ApiRepository(
+    private val apiDao: ApiDao,
+    private val secretStore: SecretStore
+) {
+    val allEndpoints: Flow<List<ApiEndpointEntity>> = apiDao.getAllEndpoints().map { endpoints ->
+        endpoints.map { decryptAndMigrate(it) }
+    }
 
-    fun getEndpointById(id: Long): Flow<ApiEndpointEntity?> = apiDao.getEndpointById(id)
+    fun getEndpointById(id: Long): Flow<ApiEndpointEntity?> =
+        apiDao.getEndpointById(id).map { endpoint -> endpoint?.let { decryptAndMigrate(it) } }
+
+    /** Encrypts any credentials left in plaintext by versions predating SecretStore. */
+    suspend fun migrateLegacyApiKeys() {
+        apiDao.getAllEndpointsSnapshot().forEach { endpoint ->
+            if (endpoint.apiKey.isNotEmpty() && !secretStore.isEncrypted(endpoint.apiKey)) {
+                apiDao.migrateApiKey(endpoint.id, endpoint.apiKey, secretStore.encrypt(endpoint.apiKey))
+            }
+        }
+    }
+
+    private suspend fun decryptAndMigrate(endpoint: ApiEndpointEntity): ApiEndpointEntity {
+        if (endpoint.apiKey.isEmpty()) return endpoint
+        if (secretStore.isEncrypted(endpoint.apiKey)) {
+            return endpoint.copy(apiKey = secretStore.decrypt(endpoint.apiKey))
+        }
+        val encrypted = secretStore.encrypt(endpoint.apiKey)
+        val updatedRows = apiDao.migrateApiKey(endpoint.id, endpoint.apiKey, encrypted)
+        if (updatedRows == 1) return endpoint
+
+        // A concurrent edit may have replaced the legacy key while migration was running.
+        val latest = apiDao.getEndpointByIdSync(endpoint.id) ?: return endpoint
+        return if (secretStore.isEncrypted(latest.apiKey)) {
+            latest.copy(apiKey = secretStore.decrypt(latest.apiKey))
+        } else {
+            decryptAndMigrate(latest)
+        }
+    }
+
+    private suspend fun persistEndpoint(endpoint: ApiEndpointEntity) {
+        apiDao.updateEndpoint(endpoint.copy(apiKey = secretStore.encrypt(endpoint.apiKey)))
+    }
 
     fun getHistoryForEndpoint(endpointId: Long): Flow<List<CheckHistoryEntity>> =
         apiDao.getHistoryForEndpoint(endpointId)
@@ -25,7 +63,7 @@ class ApiRepository(private val apiDao: ApiDao) {
             name = name,
             provider = provider,
             baseUrl = baseUrl,
-            apiKey = apiKey,
+            apiKey = secretStore.encrypt(apiKey),
             authHeaderStyle = authHeaderStyle,
             isEnabled = true,
             lastCheckedAt = 0L,
@@ -34,7 +72,7 @@ class ApiRepository(private val apiDao: ApiDao) {
             status = "UNTESTED"
         )
         val id = apiDao.insertEndpoint(entity)
-        val inserted = apiDao.getEndpointByIdSync(id)
+        val inserted = apiDao.getEndpointByIdSync(id)?.let { decryptAndMigrate(it) }
         if (inserted != null) {
             runCheck(inserted)
             discoverModels(inserted)
@@ -43,7 +81,7 @@ class ApiRepository(private val apiDao: ApiDao) {
     }
 
     suspend fun updateEndpoint(endpoint: ApiEndpointEntity) {
-        apiDao.updateEndpoint(endpoint)
+        persistEndpoint(endpoint)
         refreshScore(endpoint.id)
     }
 
@@ -65,7 +103,7 @@ class ApiRepository(private val apiDao: ApiDao) {
             status = result.resultCode,
             errorMessage = if (result.resultCode == "OK") null else result.message
         )
-        apiDao.updateEndpoint(updated)
+        persistEndpoint(updated)
         refreshScore(endpoint.id)
 
         val history = CheckHistoryEntity(
@@ -99,7 +137,7 @@ class ApiRepository(private val apiDao: ApiDao) {
             discoveredModels = modelsStr,
             selectedModel = selected
         )
-        apiDao.updateEndpoint(updated)
+        persistEndpoint(updated)
         refreshScore(endpoint.id)
         return res
     }
@@ -127,7 +165,7 @@ class ApiRepository(private val apiDao: ApiDao) {
             status = status,
             errorMessage = if (res.success) null else res.message
         )
-        apiDao.updateEndpoint(updated)
+        persistEndpoint(updated)
         refreshScore(endpoint.id)
 
         val history = CheckHistoryEntity(
