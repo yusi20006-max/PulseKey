@@ -10,6 +10,7 @@ data class ApiEndpointEntity(
     val name: String,
     val provider: String,
     val baseUrl: String,
+    // Room stores the versioned Android Keystore ciphertext; repository-facing entities are decrypted.
     val apiKey: String,
     val authHeaderStyle: String = "Bearer", // "Bearer", "X-Goog-Api-Key", "Custom"
     val isEnabled: Boolean = true,
