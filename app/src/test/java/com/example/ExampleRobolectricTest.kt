@@ -9,7 +9,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// This test only validates a string resource; API 35 is a stable Robolectric SDK target.
+@Config(sdk = [35])
 class ExampleRobolectricTest {
 
   @Test
