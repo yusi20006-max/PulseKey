@@ -7,6 +7,7 @@ import com.example.data.ApiEndpointEntity
 import com.example.data.ApiRepository
 import com.example.data.AppDatabase
 import com.example.data.CheckHistoryEntity
+import com.example.data.SecretStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +26,10 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
 
     init {
         val db = AppDatabase.getDatabase(application)
-        repository = ApiRepository(db.apiDao())
+        repository = ApiRepository(db.apiDao(), SecretStore())
+        viewModelScope.launch {
+            repository.migrateLegacyApiKeys()
+        }
     }
 
     val allEndpoints: StateFlow<List<ApiEndpointEntity>> = repository.allEndpoints
