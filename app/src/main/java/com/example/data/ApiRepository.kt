@@ -22,7 +22,7 @@ class ApiRepository(
     suspend fun migrateLegacyApiKeys() {
         apiDao.getAllEndpointsSnapshot().forEach { endpoint ->
             if (endpoint.apiKey.isNotEmpty() && !secretStore.isEncrypted(endpoint.apiKey)) {
-                apiDao.updateApiKey(endpoint.id, secretStore.encrypt(endpoint.apiKey))
+                apiDao.migrateApiKey(endpoint.id, endpoint.apiKey, secretStore.encrypt(endpoint.apiKey))
             }
         }
     }
@@ -33,8 +33,16 @@ class ApiRepository(
             return endpoint.copy(apiKey = secretStore.decrypt(endpoint.apiKey))
         }
         val encrypted = secretStore.encrypt(endpoint.apiKey)
-        apiDao.updateApiKey(endpoint.id, encrypted)
-        return endpoint
+        val updatedRows = apiDao.migrateApiKey(endpoint.id, endpoint.apiKey, encrypted)
+        if (updatedRows == 1) return endpoint
+
+        // A concurrent edit may have replaced the legacy key while migration was running.
+        val latest = apiDao.getEndpointByIdSync(endpoint.id) ?: return endpoint
+        return if (secretStore.isEncrypted(latest.apiKey)) {
+            latest.copy(apiKey = secretStore.decrypt(latest.apiKey))
+        } else {
+            decryptAndMigrate(latest)
+        }
     }
 
     private suspend fun persistEndpoint(endpoint: ApiEndpointEntity) {
