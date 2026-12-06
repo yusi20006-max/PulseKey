@@ -31,6 +31,9 @@ interface ApiDao {
     @Query("SELECT * FROM check_history WHERE endpointId = :endpointId ORDER BY timestamp DESC LIMIT 50")
     fun getHistoryForEndpoint(endpointId: Long): Flow<List<CheckHistoryEntity>>
 
+    @Query("SELECT * FROM check_history ORDER BY timestamp DESC")
+    suspend fun getAllHistorySnapshot(): List<CheckHistoryEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHistory(history: CheckHistoryEntity)
 
