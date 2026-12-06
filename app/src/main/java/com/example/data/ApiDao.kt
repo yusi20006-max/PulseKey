@@ -22,8 +22,8 @@ interface ApiDao {
     @Query("SELECT * FROM api_endpoints")
     suspend fun getAllEndpointsSnapshot(): List<ApiEndpointEntity>
 
-    @Query("UPDATE api_endpoints SET apiKey = :encryptedApiKey WHERE id = :id")
-    suspend fun updateApiKey(id: Long, encryptedApiKey: String)
+    @Query("UPDATE api_endpoints SET apiKey = :encryptedApiKey WHERE id = :id AND apiKey = :expectedApiKey")
+    suspend fun migrateApiKey(id: Long, expectedApiKey: String, encryptedApiKey: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEndpoint(endpoint: ApiEndpointEntity): Long
