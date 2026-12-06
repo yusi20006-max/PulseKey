@@ -1,0 +1,159 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.ApiEndpointEntity
+import com.example.data.ApiRepository
+import com.example.data.AppDatabase
+import com.example.data.CheckHistoryEntity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class ApiTokenViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository: ApiRepository
+
+    private var discoveryJob: Job? = null
+    private var inferenceJob: Job? = null
+    private var batchJob: Job? = null
+
+    init {
+        val db = AppDatabase.getDatabase(application)
+        repository = ApiRepository(db.apiDao())
+    }
+
+    val allEndpoints: StateFlow<List<ApiEndpointEntity>> = repository.allEndpoints
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val searchQuery = MutableStateFlow("")
+    val selectedProvider = MutableStateFlow("All")
+    val selectedStatus = MutableStateFlow("All")
+    val isCheckingAll = MutableStateFlow(false)
+
+    val activeLoadingEndpointId = MutableStateFlow<Long?>(null)
+    val inferenceLoadingEndpointId = MutableStateFlow<Long?>(null)
+
+    val filteredEndpoints: StateFlow<List<ApiEndpointEntity>> = combine(
+        allEndpoints,
+        searchQuery,
+        selectedProvider,
+        selectedStatus
+    ) { endpoints, query, provider, status ->
+        endpoints.filter { endpoint ->
+            val matchesSearch = query.isBlank() ||
+                    endpoint.name.contains(query, ignoreCase = true) ||
+                    endpoint.provider.contains(query, ignoreCase = true) ||
+                    endpoint.baseUrl.contains(query, ignoreCase = true)
+
+            val matchesProvider = provider == "All" || endpoint.provider.equals(provider, ignoreCase = true)
+            val matchesStatus = status == "All" || endpoint.status.equals(status, ignoreCase = true)
+
+            matchesSearch && matchesProvider && matchesStatus
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun addEndpoint(
+        name: String,
+        provider: String,
+        baseUrl: String,
+        apiKey: String,
+        authHeaderStyle: String
+    ) {
+        viewModelScope.launch {
+            repository.addEndpoint(name, provider, baseUrl, apiKey, authHeaderStyle)
+        }
+    }
+
+    fun updateEndpoint(endpoint: ApiEndpointEntity) {
+        viewModelScope.launch {
+            repository.updateEndpoint(endpoint)
+        }
+    }
+
+    fun deleteEndpoint(endpoint: ApiEndpointEntity) {
+        viewModelScope.launch {
+            repository.deleteEndpoint(endpoint)
+        }
+    }
+
+    fun runCheck(endpoint: ApiEndpointEntity) {
+        viewModelScope.launch {
+            activeLoadingEndpointId.value = endpoint.id
+            repository.runCheck(endpoint)
+            repository.discoverModels(endpoint)
+            activeLoadingEndpointId.value = null
+        }
+    }
+
+    fun discoverModels(endpoint: ApiEndpointEntity) {
+        discoveryJob?.cancel()
+        discoveryJob = viewModelScope.launch {
+            activeLoadingEndpointId.value = endpoint.id
+            try {
+                repository.discoverModels(endpoint)
+            } finally {
+                activeLoadingEndpointId.value = null
+            }
+        }
+    }
+
+    fun cancelDiscovery() {
+        discoveryJob?.cancel()
+        activeLoadingEndpointId.value = null
+    }
+
+    fun probeInference(endpoint: ApiEndpointEntity, model: String) {
+        inferenceJob?.cancel()
+        inferenceJob = viewModelScope.launch {
+            inferenceLoadingEndpointId.value = endpoint.id
+            try {
+                repository.probeInference(endpoint, model)
+            } finally {
+                inferenceLoadingEndpointId.value = null
+            }
+        }
+    }
+
+    fun cancelInference() {
+        inferenceJob?.cancel()
+        inferenceLoadingEndpointId.value = null
+    }
+
+    fun runAllChecks() {
+        batchJob?.cancel()
+        batchJob = viewModelScope.launch {
+            isCheckingAll.value = true
+            try {
+                for (endpoint in allEndpoints.value) {
+                    if (endpoint.isEnabled) {
+                        repository.runCheck(endpoint)
+                        repository.discoverModels(endpoint)
+                    }
+                }
+            } finally {
+                isCheckingAll.value = false
+            }
+        }
+    }
+
+    fun cancelBatchCheck() {
+        batchJob?.cancel()
+        isCheckingAll.value = false
+    }
+
+    fun getHistory(endpointId: Long): Flow<List<CheckHistoryEntity>> {
+        return repository.getHistoryForEndpoint(endpointId)
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            repository.clearHistory()
+        }
+    }
+}

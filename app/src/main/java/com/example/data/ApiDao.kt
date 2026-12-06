@@ -1,0 +1,39 @@
+package com.example.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ApiDao {
+    @Query("SELECT * FROM api_endpoints ORDER BY id DESC")
+    fun getAllEndpoints(): Flow<List<ApiEndpointEntity>>
+
+    @Query("SELECT * FROM api_endpoints WHERE id = :id")
+    fun getEndpointById(id: Long): Flow<ApiEndpointEntity?>
+
+    @Query("SELECT * FROM api_endpoints WHERE id = :id")
+    suspend fun getEndpointByIdSync(id: Long): ApiEndpointEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEndpoint(endpoint: ApiEndpointEntity): Long
+
+    @Update
+    suspend fun updateEndpoint(endpoint: ApiEndpointEntity)
+
+    @Delete
+    suspend fun deleteEndpoint(endpoint: ApiEndpointEntity)
+
+    @Query("SELECT * FROM check_history WHERE endpointId = :endpointId ORDER BY timestamp DESC LIMIT 50")
+    fun getHistoryForEndpoint(endpointId: Long): Flow<List<CheckHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHistory(history: CheckHistoryEntity)
+
+    @Query("DELETE FROM check_history")
+    suspend fun clearAllHistory()
+}
