@@ -168,6 +168,9 @@ class ApiRepository(private val apiDao: ApiDao) {
         apiDao.updateEndpoint(updated)
     }
 
+    suspend fun getAllHistorySnapshot(): List<CheckHistoryEntity> =
+        apiDao.getAllHistorySnapshot()
+
     suspend fun clearHistory() {
         apiDao.clearAllHistory()
     }
