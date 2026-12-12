@@ -59,28 +59,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 600
-          script: |
-            echo "===== ADB DEVICES ====="
-            adb devices -l
-            adb wait-for-device
-            echo "===== WAIT FOR ANDROID BOOT COMPLETION ====="
-            BOOT_STATUS=""
-            for attempt in $(seq 1 60); do
-              BOOT_STATUS="$(adb shell getprop sys.boot_completed | tr -d '\r' | tr -d '[:space:]')"
-              echo "Boot readiness attempt $attempt/60: ${BOOT_STATUS:-not-ready}"
-              if [ "$BOOT_STATUS" = "1" ]; then
-                break
-              fi
-              sleep 5
-            done
-            if [ "$BOOT_STATUS" != "1" ]; then
-              echo "Emulator did not report sys.boot_completed=1 within 300 seconds."
-              adb shell getprop || true
-              exit 1
-            fi
-            echo "Emulator boot status: $BOOT_STATUS"
-            echo "===== RUN INSTRUMENTED TESTS ====="
-            ./gradlew connectedDebugAndroidTest
+          script: bash scripts/ci/run-instrumented-tests.sh
 
       - name: Upload Debug APK as CI artifact only
         uses: actions/upload-artifact@v4
