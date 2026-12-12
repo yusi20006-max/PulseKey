@@ -28,14 +28,14 @@ jobs:
 
       - name: Create ephemeral Android debug keystore
         run: |
-          keytool -genkeypair -v \
-            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
+          keytool -genkeypair -v \\
+            -keystore "$GITHUB_WORKSPACE/debug.keystore" \\
+            -storepass android \\
+            -alias androiddebugkey \\
+            -keypass android \\
+            -keyalg RSA \\
+            -keysize 2048 \\
+            -validity 10000 \\
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Grant execute permission for gradlew
@@ -63,9 +63,22 @@ jobs:
             echo "===== ADB DEVICES ====="
             adb devices -l
             adb wait-for-device
-            BOOT_STATUS="$(adb shell getprop sys.boot_completed | tr -d '\\r')"
+            echo "===== WAIT FOR ANDROID BOOT COMPLETION ====="
+            BOOT_STATUS=""
+            for attempt in $(seq 1 60); do
+              BOOT_STATUS="$(adb shell getprop sys.boot_completed | tr -d '\\r' | tr -d '[:space:]')"
+              echo "Boot readiness attempt $attempt/60: ${BOOT_STATUS:-not-ready}"
+              if [ "$BOOT_STATUS" = "1" ]; then
+                break
+              fi
+              sleep 5
+            done
+            if [ "$BOOT_STATUS" != "1" ]; then
+              echo "Emulator did not report sys.boot_completed=1 within 300 seconds."
+              adb shell getprop || true
+              exit 1
+            fi
             echo "Emulator boot status: $BOOT_STATUS"
-            test "$BOOT_STATUS" = "1"
             echo "===== RUN INSTRUMENTED TESTS ====="
             ./gradlew connectedDebugAndroidTest
 
