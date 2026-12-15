@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.SafeTransferManager
 import com.example.ui.ApiTokenViewModel
 import kotlinx.coroutines.launch
 
@@ -27,9 +26,21 @@ fun SettingsScreen(
     var showClearedDialog by remember { mutableStateOf(false) }
     var exportJsonResult by remember { mutableStateOf<String?>(null) }
     var includeSecrets by remember { mutableStateOf(false) }
+    var showSecretConfirmation by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
 
     val endpoints by viewModel.allEndpoints.collectAsState()
+
+    fun createExport(includeSecretsConfirmed: Boolean) {
+        scope.launch {
+            exportJsonResult = viewModel.exportSnapshot(
+                endpoints = endpoints,
+                includeSecrets = includeSecretsConfirmed,
+                explicitWarningConfirmed = includeSecretsConfirmed
+            )
+            showExportDialog = true
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -57,7 +68,10 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Secure Export & Snapshot", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Export your API endpoints and configuration securely as JSON. By default, API keys and secrets are strictly redacted.", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Export API endpoints, configuration and check history as JSON. API keys are excluded unless you separately confirm their inclusion.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -75,20 +89,17 @@ fun SettingsScreen(
 
                     Button(
                         onClick = {
-                            val json = SafeTransferManager.exportSafeSnapshot(
-                                endpoints = endpoints,
-                                history = emptyList(),
-                                includeSecrets = includeSecrets,
-                                explicitWarningConfirmed = includeSecrets
-                            )
-                            exportJsonResult = json
-                            showExportDialog = true
+                            if (includeSecrets) {
+                                showSecretConfirmation = true
+                            } else {
+                                createExport(includeSecretsConfirmed = false)
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export Safe JSON Snapshot")
+                        Text("Export JSON Snapshot")
                     }
                 }
             }
@@ -99,7 +110,7 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Local Storage Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("All API keys and check histories are stored securely and 100% locally on your device using Room Database.", style = MaterialTheme.typography.bodyMedium)
+                    Text("API keys and check histories are stored locally on this device using Room Database.", style = MaterialTheme.typography.bodyMedium)
 
                     OutlinedButton(
                         onClick = {
@@ -128,6 +139,31 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showSecretConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showSecretConfirmation = false },
+            title = { Text("Confirm secret export") },
+            text = {
+                Text("This export will contain API keys in readable form. Anyone who receives the JSON file may use those credentials. Continue only if you trust the destination and have a secure way to store the file.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSecretConfirmation = false
+                        createExport(includeSecretsConfirmed = true)
+                    }
+                ) {
+                    Text("Include keys and export")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSecretConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (showClearedDialog) {

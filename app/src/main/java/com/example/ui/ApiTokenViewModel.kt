@@ -7,6 +7,7 @@ import com.example.data.ApiEndpointEntity
 import com.example.data.ApiRepository
 import com.example.data.AppDatabase
 import com.example.data.CheckHistoryEntity
+import com.example.data.SafeTransferManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -149,6 +150,20 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
 
     fun getHistory(endpointId: Long): Flow<List<CheckHistoryEntity>> {
         return repository.getHistoryForEndpoint(endpointId)
+    }
+
+    suspend fun exportSnapshot(
+        endpoints: List<ApiEndpointEntity>,
+        includeSecrets: Boolean,
+        explicitWarningConfirmed: Boolean
+    ): String {
+        val history = repository.getAllHistorySnapshot()
+        return SafeTransferManager.exportSafeSnapshot(
+            endpoints = endpoints,
+            history = history,
+            includeSecrets = includeSecrets,
+            explicitWarningConfirmed = explicitWarningConfirmed
+        )
     }
 
     fun clearHistory() {
