@@ -89,7 +89,9 @@ class ApiRepository(
     }
 
     suspend fun deleteEndpoint(endpoint: ApiEndpointEntity) {
-        apiDao.deleteEndpoint(endpoint.copy(apiKey = encryptedApiKey(endpoint.apiKey)))
+        // AES-GCM uses a fresh IV on every encryption, so delete the exact stored row.
+        val storedEndpoint = apiDao.getEndpointByIdSync(endpoint.id) ?: return
+        apiDao.deleteEndpoint(storedEndpoint)
     }
 
     suspend fun runCheck(endpoint: ApiEndpointEntity): HealthResult {
