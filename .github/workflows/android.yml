@@ -47,6 +47,22 @@ jobs:
       - name: Build Debug APK for CI verification
         run: ./gradlew assembleDebug --stacktrace
 
+      - name: Inspect APK permissions with aapt
+        run: |
+          set -euo pipefail
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          REPORT="app/build/outputs/apk/debug/aapt-permissions.txt"
+          "$AAPT" dump permissions "$APK" | tee "$REPORT"
+          grep -Fq "android.permission.INTERNET" "$REPORT"
+          {
+            echo "### APK permission inspection"
+            echo '```text'
+            cat "$REPORT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run Android Instrumented Tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -67,6 +83,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pulsekey-debug-ci
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/aapt-permissions.txt
           if-no-files-found: error
           retention-days: 7
