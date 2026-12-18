@@ -9,6 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+// This resource-only test uses a stable Robolectric SDK target.
 @Config(sdk = [35])
 class ExampleRobolectricTest {
 
