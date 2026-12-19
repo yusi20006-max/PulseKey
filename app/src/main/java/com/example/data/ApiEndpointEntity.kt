@@ -12,20 +12,22 @@ data class ApiEndpointEntity(
     val baseUrl: String,
     // Room stores the versioned Android Keystore ciphertext; repository-facing entities are decrypted.
     val apiKey: String,
-    val authHeaderStyle: String = "Bearer", // "Bearer", "X-Goog-Api-Key", "Custom"
+    val authHeaderStyle: String = "Bearer",
     val isEnabled: Boolean = true,
     val lastCheckedAt: Long = 0L,
     val healthScore: Int = 0,
     val latencyMs: Long = 0L,
-    val status: String = "UNTESTED", // OK, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, SERVER_ERROR, TIMEOUT, CORS_BLOCKED, NETWORK_ERROR, CONFLICTING_EVIDENCE, UNTESTED
+    val status: String = "UNTESTED",
     val errorMessage: String? = null,
     val selectedModel: String? = null,
-    val modelsStatus: String = "NOT_TESTED", // SUPPORTED, UNSUPPORTED, UNKNOWN, NOT_TESTED
-    val chatStatus: String = "NOT_TESTED", // SUPPORTED, UNSUPPORTED, UNKNOWN, NOT_TESTED
+    val modelsStatus: String = "NOT_TESTED",
+    val chatStatus: String = "NOT_TESTED",
     val inferenceLatencyMs: Long = 0L,
     val inferencePreview: String? = null,
-    val discoveredModels: String = "", // comma-separated list
-    val discoveryStatus: String = "UNTESTED", // DISCOVERY_SUCCESS, DISCOVERY_EMPTY, DISCOVERY_AUTH_FAILED, DISCOVERY_CORS_BLOCKED, DISCOVERY_NETWORK_ERROR, UNTESTED
+    val discoveredModels: String = "",
+    val discoveryStatus: String = "UNTESTED",
     val timeoutMs: Long = 15000L,
-    val maxRetries: Int = 1
+    val maxRetries: Int = 1,
+    val discoveryErrorCode: String? = null,
+    val inferenceErrorCode: String? = null
 )

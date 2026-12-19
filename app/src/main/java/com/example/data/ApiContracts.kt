@@ -4,6 +4,10 @@ enum class ProviderId {
     openai, anthropic, openrouter, deepseek, gemini, groq, zenmux, orcarouter, custom
 }
 
+enum class CapabilityState {
+    SUPPORTED, UNSUPPORTED, UNKNOWN, NOT_TESTED
+}
+
 enum class DiscoveryStatus {
     DISCOVERY_SUCCESS,
     DISCOVERY_EMPTY,
@@ -14,15 +18,20 @@ enum class DiscoveryStatus {
 
 enum class InferenceErrorCode {
     OK,
+    INVALID_API_KEY,
     UNAUTHORIZED,
     FORBIDDEN,
-    NOT_FOUND,
     RATE_LIMITED,
+    QUOTA_EXCEEDED,
+    NOT_FOUND,
+    BAD_REQUEST,
     SERVER_ERROR,
     TIMEOUT,
     CORS_BLOCKED,
     NETWORK_ERROR,
     INVALID_RESPONSE,
+    UNSUPPORTED,
+    UNKNOWN,
     ABORTED
 }
 

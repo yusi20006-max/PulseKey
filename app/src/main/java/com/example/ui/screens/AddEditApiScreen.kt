@@ -91,7 +91,7 @@ fun AddEditApiScreen(
                                 expanded = false
                                 when (p) {
                                     "OpenAI" -> { baseUrl = "https://api.openai.com/v1"; authHeaderStyle = "Bearer" }
-                                    "Anthropic" -> { baseUrl = "https://api.anthropic.com/v1"; authHeaderStyle = "Bearer" }
+                                    "Anthropic" -> { baseUrl = "https://api.anthropic.com/v1"; authHeaderStyle = "X-Api-Key" }
                                     "Google Gemini" -> { baseUrl = "https://generativelanguage.googleapis.com/v1beta"; authHeaderStyle = "X-Goog-Api-Key" }
                                     "OpenRouter" -> { baseUrl = "https://openrouter.ai/api/v1"; authHeaderStyle = "Bearer" }
                                     "DeepSeek" -> { baseUrl = "https://api.deepseek.com/v1"; authHeaderStyle = "Bearer" }

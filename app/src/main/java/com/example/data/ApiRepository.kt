@@ -11,39 +11,33 @@ class ApiRepository(
     private val apiDao: ApiDao,
     private val secretStore: SecretStore
 ) {
-    val allEndpoints: Flow<List<ApiEndpointEntity>> = apiDao.getAllEndpoints().map { endpoints ->
-        endpoints.map { decryptAndMigrate(it) }
+    val allEndpoints: Flow<List<ApiEndpointEntity>> = apiDao.getAllEndpoints().map { rows ->
+        rows.map { decryptAndMigrate(it) }
     }
 
     fun getEndpointById(id: Long): Flow<ApiEndpointEntity?> =
-        apiDao.getEndpointById(id).map { endpoint -> endpoint?.let { decryptAndMigrate(it) } }
+        apiDao.getEndpointById(id).map { it?.let { row -> decryptAndMigrate(row) } }
 
-    /** Encrypts any credentials left in plaintext by versions predating SecretStore. */
     suspend fun migrateLegacyApiKeys() {
-        apiDao.getAllEndpointsSnapshot().forEach { endpoint ->
-            if (endpoint.apiKey.isNotEmpty() && !secretStore.isEncrypted(endpoint.apiKey)) {
-                apiDao.migrateApiKey(endpoint.id, endpoint.apiKey, secretStore.encrypt(endpoint.apiKey))
+        apiDao.getAllEndpointsSnapshot().forEach { row ->
+            if (row.apiKey.isNotEmpty() && !secretStore.isEncrypted(row.apiKey)) {
+                apiDao.migrateApiKey(row.id, row.apiKey, secretStore.encrypt(row.apiKey))
             }
         }
     }
 
-    private suspend fun decryptAndMigrate(endpoint: ApiEndpointEntity): ApiEndpointEntity {
-        if (endpoint.apiKey.isEmpty()) return endpoint
-        if (secretStore.isEncrypted(endpoint.apiKey)) {
-            return endpoint.copy(apiKey = secretStore.decrypt(endpoint.apiKey))
-        }
-        val encrypted = secretStore.encrypt(endpoint.apiKey)
-        val updatedRows = apiDao.migrateApiKey(endpoint.id, endpoint.apiKey, encrypted)
-        if (updatedRows == 1) return endpoint
-
-        // A concurrent edit may have replaced the legacy key while migration was running.
-        val latest = apiDao.getEndpointByIdSync(endpoint.id) ?: return endpoint
-        return if (secretStore.isEncrypted(latest.apiKey)) {
-            latest.copy(apiKey = secretStore.decrypt(latest.apiKey))
-        } else {
-            decryptAndMigrate(latest)
-        }
+    private suspend fun decryptAndMigrate(row: ApiEndpointEntity): ApiEndpointEntity {
+        if (row.apiKey.isEmpty()) return row
+        if (secretStore.isEncrypted(row.apiKey)) return row.copy(apiKey = secretStore.decrypt(row.apiKey))
+        val encrypted = secretStore.encrypt(row.apiKey)
+        val updatedRows = apiDao.migrateApiKey(row.id, row.apiKey, encrypted)
+        if (updatedRows == 1) return row
+        val latest = apiDao.getEndpointByIdSync(row.id) ?: return row
+        return if (secretStore.isEncrypted(latest.apiKey)) latest.copy(apiKey = secretStore.decrypt(latest.apiKey)) else decryptAndMigrate(latest)
     }
+
+    private suspend fun latestEndpoint(id: Long): ApiEndpointEntity? =
+        apiDao.getEndpointByIdSync(id)?.let { decryptAndMigrate(it) }
 
     private fun encryptedApiKey(apiKey: String): String =
         if (secretStore.isEncrypted(apiKey)) apiKey else secretStore.encrypt(apiKey)
@@ -52,30 +46,12 @@ class ApiRepository(
         apiDao.updateEndpoint(endpoint.copy(apiKey = encryptedApiKey(endpoint.apiKey)))
     }
 
-    fun getHistoryForEndpoint(endpointId: Long): Flow<List<CheckHistoryEntity>> =
-        apiDao.getHistoryForEndpoint(endpointId)
+    fun getHistoryForEndpoint(endpointId: Long): Flow<List<CheckHistoryEntity>> = apiDao.getHistoryForEndpoint(endpointId)
 
-    suspend fun addEndpoint(
-        name: String,
-        provider: String,
-        baseUrl: String,
-        apiKey: String,
-        authHeaderStyle: String
-    ): Long {
-        val entity = ApiEndpointEntity(
-            name = name,
-            provider = provider,
-            baseUrl = baseUrl,
-            apiKey = encryptedApiKey(apiKey),
-            authHeaderStyle = authHeaderStyle,
-            isEnabled = true,
-            lastCheckedAt = 0L,
-            healthScore = 0,
-            latencyMs = 0L,
-            status = "UNTESTED"
-        )
+    suspend fun addEndpoint(name: String, provider: String, baseUrl: String, apiKey: String, authHeaderStyle: String): Long {
+        val entity = ApiEndpointEntity(name = name, provider = provider, baseUrl = baseUrl, apiKey = encryptedApiKey(apiKey), authHeaderStyle = authHeaderStyle)
         val id = apiDao.insertEndpoint(entity)
-        val inserted = apiDao.getEndpointByIdSync(id)?.let { decryptAndMigrate(it) }
+        val inserted = latestEndpoint(id)
         if (inserted != null) {
             runCheck(inserted)
             discoverModels(inserted)
@@ -89,132 +65,71 @@ class ApiRepository(
     }
 
     suspend fun deleteEndpoint(endpoint: ApiEndpointEntity) {
-        // AES-GCM uses a fresh IV on every encryption, so delete the exact stored row.
-        val storedEndpoint = apiDao.getEndpointByIdSync(endpoint.id) ?: return
-        apiDao.deleteEndpoint(storedEndpoint)
+        val stored = apiDao.getEndpointByIdSync(endpoint.id) ?: return
+        apiDao.deleteEndpoint(stored)
     }
 
     suspend fun runCheck(endpoint: ApiEndpointEntity): HealthResult {
-        val result = HealthEngine.checkHealth(
-            baseUrl = endpoint.baseUrl,
-            apiKey = endpoint.apiKey,
-            authHeaderStyle = endpoint.authHeaderStyle,
-            provider = endpoint.provider
-        )
-
-        val updated = endpoint.copy(
-            lastCheckedAt = System.currentTimeMillis(),
-            latencyMs = result.latencyMs,
-            status = result.resultCode,
-            errorMessage = if (result.resultCode == "OK") null else result.message
-        )
-        persistEndpoint(updated)
+        val current = latestEndpoint(endpoint.id) ?: endpoint
+        val result = HealthEngine.checkHealth(current.baseUrl, current.apiKey, current.authHeaderStyle, current.provider, current.timeoutMs)
+        val latest = latestEndpoint(endpoint.id) ?: current
+        persistEndpoint(EndpointStateMerger.afterHealthCheck(latest, result, System.currentTimeMillis()))
         refreshScore(endpoint.id)
-
-        val history = CheckHistoryEntity(
-            endpointId = endpoint.id,
-            timestamp = System.currentTimeMillis(),
-            latencyMs = result.latencyMs,
-            statusCode = result.statusCode,
-            resultCode = result.resultCode,
-            message = result.message
-        )
-        apiDao.insertHistory(history)
-
+        apiDao.insertHistory(CheckHistoryEntity(
+            endpointId = endpoint.id, timestamp = System.currentTimeMillis(), latencyMs = result.latencyMs,
+            statusCode = result.statusCode, resultCode = result.resultCode, message = result.message
+        ))
         return result
     }
 
     suspend fun discoverModels(endpoint: ApiEndpointEntity): DiscoveryResult {
-        val res = HealthEngine.discoverModels(
-            baseUrl = endpoint.baseUrl,
-            apiKey = endpoint.apiKey,
-            authHeaderStyle = endpoint.authHeaderStyle,
-            provider = endpoint.provider
-        )
-
-        val modelsStr = res.models.joinToString(",")
-        val modelsStatus = if (res.state == "DISCOVERY_SUCCESS") "SUPPORTED" else "UNSUPPORTED"
-        val selected = if (endpoint.selectedModel.isNullOrBlank() && res.models.isNotEmpty()) res.models.first() else endpoint.selectedModel
-
-        val updated = endpoint.copy(
-            discoveryStatus = res.state,
-            modelsStatus = modelsStatus,
-            discoveredModels = modelsStr,
-            selectedModel = selected
-        )
-        persistEndpoint(updated)
+        val current = latestEndpoint(endpoint.id) ?: endpoint
+        val result = HealthEngine.discoverModels(current.baseUrl, current.apiKey, current.authHeaderStyle, current.provider, current.timeoutMs)
+        val latest = latestEndpoint(endpoint.id) ?: current
+        persistEndpoint(EndpointStateMerger.afterDiscovery(latest, result))
         refreshScore(endpoint.id)
-        return res
+        return result
     }
 
     suspend fun probeInference(endpoint: ApiEndpointEntity, model: String): InferenceResult {
-        val res = HealthEngine.probeChatCompletion(
-            baseUrl = endpoint.baseUrl,
-            apiKey = endpoint.apiKey,
-            authHeaderStyle = endpoint.authHeaderStyle,
-            provider = endpoint.provider,
-            model = model
-        )
-
-        val chatStatus = if (res.success) "SUPPORTED" else "UNSUPPORTED"
-        val status = if (!res.success && endpoint.discoveryStatus == "DISCOVERY_SUCCESS" && (res.statusCode == 401 || res.statusCode == 403 || res.statusCode == 404)) {
-            "CONFLICTING_EVIDENCE"
-        } else {
-            endpoint.status
-        }
-
-        val updated = endpoint.copy(
-            chatStatus = chatStatus,
-            inferenceLatencyMs = res.latencyMs,
-            inferencePreview = res.preview,
-            status = status,
-            errorMessage = if (res.success) null else res.message
-        )
-        persistEndpoint(updated)
+        val current = latestEndpoint(endpoint.id) ?: endpoint
+        val result = HealthEngine.probeChatCompletion(current.baseUrl, current.apiKey, current.authHeaderStyle, current.provider, model, current.timeoutMs)
+        val latest = latestEndpoint(endpoint.id) ?: current
+        persistEndpoint(EndpointStateMerger.afterInference(latest, result))
         refreshScore(endpoint.id)
-
-        val history = CheckHistoryEntity(
-            endpointId = endpoint.id,
-            timestamp = System.currentTimeMillis(),
-            latencyMs = res.latencyMs,
-            statusCode = res.statusCode,
-            resultCode = if (res.success) "OK" else "INFERENCE_FAILED",
-            message = res.message
-        )
-        apiDao.insertHistory(history)
-
-        return res
+        apiDao.insertHistory(CheckHistoryEntity(
+            endpointId = endpoint.id, timestamp = System.currentTimeMillis(), latencyMs = result.latencyMs,
+            statusCode = result.statusCode, resultCode = result.errorCode, message = result.message
+        ))
+        return result
     }
 
     private suspend fun refreshScore(endpointId: Long) {
-        val current = apiDao.getEndpointByIdSync(endpointId) ?: return
+        val current = latestEndpoint(endpointId) ?: return
         val inferenceOk = when (current.chatStatus) {
             "SUPPORTED" -> true
             "UNSUPPORTED" -> false
             else -> null
         }
-        val modelCount = if (current.discoveredModels.isNotBlank()) current.discoveredModels.split(",").size else 0
+        val modelCount = current.discoveredModels.split(",").count { it.isNotBlank() }
         val summary = HealthScoreCalculator.calculateHealthScore(
             discoveryStatus = current.discoveryStatus.takeIf { it != "UNTESTED" },
             discoveryMessage = current.errorMessage,
             discoveryLatency = current.latencyMs.takeIf { it > 0 },
             modelCount = modelCount,
             inferenceOk = inferenceOk,
-            inferenceCode = if (current.chatStatus == "UNSUPPORTED") "SERVER_ERROR" else null,
+            inferenceCode = current.inferenceErrorCode,
             inferenceLatency = current.inferenceLatencyMs.takeIf { it > 0 },
             inferenceMessage = current.errorMessage
         )
-        val updated = current.copy(
+        val latest = latestEndpoint(endpointId) ?: return
+        persistEndpoint(latest.copy(
             healthScore = summary.score,
-            status = if (summary.hasConflictingEvidence) "CONFLICTING_EVIDENCE" else current.status
-        )
-        apiDao.updateEndpoint(updated)
+            status = if (summary.hasConflictingEvidence) "CONFLICTING_EVIDENCE" else latest.status
+        ))
     }
 
-    suspend fun getAllHistorySnapshot(): List<CheckHistoryEntity> =
-        apiDao.getAllHistorySnapshot()
+    suspend fun getAllHistorySnapshot(): List<CheckHistoryEntity> = apiDao.getAllHistorySnapshot()
 
-    suspend fun clearHistory() {
-        apiDao.clearAllHistory()
-    }
+    suspend fun clearHistory() { apiDao.clearAllHistory() }
 }
