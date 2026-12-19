@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ApiEndpointEntity::class, CheckHistoryEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -18,16 +18,19 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         const val DATABASE_NAME = "api_token_manager_db"
 
-        /**
-         * Adds the index used by endpoint history queries without dropping or rewriting user data.
-         * Version 2 is the schema currently shipped on main.
-         */
         val MIGRATION_2_3: Migration = object : Migration(2, 3) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_check_history_endpointId_timestamp` " +
                         "ON `check_history` (`endpointId`, `timestamp`)"
                 )
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `api_endpoints` ADD COLUMN `discoveryErrorCode` TEXT")
+                database.execSQL("ALTER TABLE `api_endpoints` ADD COLUMN `inferenceErrorCode` TEXT")
             }
         }
 
@@ -41,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance

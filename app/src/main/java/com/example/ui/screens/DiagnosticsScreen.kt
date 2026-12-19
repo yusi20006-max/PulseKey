@@ -83,7 +83,7 @@ fun DiagnosticsScreen(
                 discoveryLatency = endpoint.latencyMs.takeIf { it > 0 },
                 modelCount = modelCount,
                 inferenceOk = inferenceOk,
-                inferenceCode = if (endpoint.chatStatus == "UNSUPPORTED") "SERVER_ERROR" else null,
+                inferenceCode = endpoint.inferenceErrorCode,
                 inferenceLatency = endpoint.inferenceLatencyMs.takeIf { it > 0 },
                 inferenceMessage = endpoint.errorMessage
             )
@@ -200,11 +200,11 @@ fun DiagnosticsScreen(
                         Text("Capability Matrix", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Models Endpoint (/models):")
-                            Text(endpoint.modelsStatus, fontWeight = FontWeight.Bold, color = if (endpoint.modelsStatus == "SUPPORTED") Color(0xFF10B981) else Color(0xFFEF4444))
+                            Text(endpoint.modelsStatus, fontWeight = FontWeight.Bold, color = capabilityColor(endpoint.modelsStatus))
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Chat Inference (/chat or generate):")
-                            Text(endpoint.chatStatus, fontWeight = FontWeight.Bold, color = if (endpoint.chatStatus == "SUPPORTED") Color(0xFF10B981) else Color(0xFFEF4444))
+                            Text(endpoint.chatStatus, fontWeight = FontWeight.Bold, color = capabilityColor(endpoint.chatStatus))
                         }
                     }
                 }
@@ -290,4 +290,12 @@ fun HistoryItemCard(item: CheckHistoryEntity) {
             }
         }
     }
+}
+
+
+private fun capabilityColor(state: String): Color = when (state) {
+    "SUPPORTED" -> Color(0xFF10B981)
+    "UNSUPPORTED" -> Color(0xFFEF4444)
+    "UNKNOWN" -> Color(0xFFF59E0B)
+    else -> Color(0xFF64748B)
 }
