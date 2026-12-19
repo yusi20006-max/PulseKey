@@ -89,7 +89,7 @@ object HealthScoreCalculator {
         val latency = ScoreBreakdownItem("latency", "تاخیر (Latency)", latencyScore, 10, latencyState, latencyReason)
         val breakdown = listOf(reachability, auth, models, inference, latency)
         val conflicting = discoveryStatus == "DISCOVERY_SUCCESS" && inferenceOk == false &&
-            inferenceCode in listOf("INVALID_API_KEY", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND")
+            (inferenceCode == "INVALID_API_KEY" || inferenceCode == "UNAUTHORIZED" || inferenceCode == "FORBIDDEN" || inferenceCode == "NOT_FOUND")
         val score = breakdown.sumOf { it.score }.coerceIn(0, 100)
         val grade = when {
             untested -> HealthGrade.UNVERIFIED
