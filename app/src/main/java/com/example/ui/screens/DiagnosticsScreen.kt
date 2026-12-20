@@ -43,6 +43,8 @@ fun DiagnosticsScreen(
     val inferenceLoadingId by viewModel.inferenceLoadingEndpointId.collectAsState()
 
     var modelInput by remember(endpoint?.selectedModel) { mutableStateOf(endpoint?.selectedModel ?: "") }
+    var chatPrompt by remember { mutableStateOf("") }
+    val chatResult by viewModel.chatResult.collectAsState()
 
     Scaffold(
         topBar = {
@@ -144,6 +146,8 @@ fun DiagnosticsScreen(
                             shape = RoundedCornerShape(12.dp)
                         )
 
+                        OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Chat message") }, placeholder = { Text("Write a prompt for the selected model") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
+
                         if (discoveredList.isNotEmpty()) {
                             Text("Discovered Models (${discoveredList.size}):", style = MaterialTheme.typography.labelMedium)
                             Row(
@@ -176,10 +180,10 @@ fun DiagnosticsScreen(
                             Button(
                                 onClick = {
                                     if (modelInput.isNotBlank()) {
-                                        viewModel.probeInference(endpoint, modelInput)
+                                        viewModel.probeInference(endpoint, modelInput, chatPrompt)
                                     }
                                 },
-                                enabled = modelInput.isNotBlank(),
+                                enabled = modelInput.isNotBlank() && chatPrompt.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -188,6 +192,7 @@ fun DiagnosticsScreen(
                             }
                         }
 
+                        if (chatResult != null) { val result = chatResult!!; Card(modifier = Modifier.fillMaxWidth()) { Column(modifier = Modifier.padding(12.dp)) { Text(if (result.success) "Model response" else "Request failed", fontWeight = FontWeight.Bold); Text(result.preview ?: result.message); Text("HTTP " + result.statusCode + " · " + result.latencyMs + " ms") } } }
                         if (!endpoint.inferencePreview.isNullOrBlank()) {
                             Text("Last Inference Success: \"${endpoint.inferencePreview}\" (${endpoint.inferenceLatencyMs}ms)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981))
                         }
