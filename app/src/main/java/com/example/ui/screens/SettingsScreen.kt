@@ -133,7 +133,7 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("About API Token Manager", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("About PulseKey", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("Version 1.0.0", style = MaterialTheme.typography.bodyMedium)
                     Text("Designed for mobile-friendly API health checks, latency monitoring, and multi-provider token management.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 }
