@@ -9,6 +9,7 @@ import com.example.data.AppDatabase
 import com.example.data.CheckHistoryEntity
 import com.example.data.SafeTransferManager
 import com.example.data.SecretStore
+import com.example.network.InferenceResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,7 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
 
     val activeLoadingEndpointId = MutableStateFlow<Long?>(null)
     val inferenceLoadingEndpointId = MutableStateFlow<Long?>(null)
+    val chatResult = MutableStateFlow<InferenceResult?>(null)
 
     val filteredEndpoints: StateFlow<List<ApiEndpointEntity>> = combine(
         allEndpoints,
@@ -113,12 +115,13 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
         activeLoadingEndpointId.value = null
     }
 
-    fun probeInference(endpoint: ApiEndpointEntity, model: String) {
+    fun probeInference(endpoint: ApiEndpointEntity, model: String, prompt: String = "Reply with OK") {
         inferenceJob?.cancel()
         inferenceJob = viewModelScope.launch {
             inferenceLoadingEndpointId.value = endpoint.id
+            chatResult.value = null
             try {
-                repository.probeInference(endpoint, model)
+                chatResult.value = repository.probeInference(endpoint, model, prompt)
             } finally {
                 inferenceLoadingEndpointId.value = null
             }
