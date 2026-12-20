@@ -104,13 +104,14 @@ object HealthEngine {
             }
         }
 
-    suspend fun probeChatCompletion(baseUrl: String, apiKey: String, authHeaderStyle: String, provider: String, model: String, timeoutMs: Long = 15_000L): InferenceResult =
+    suspend fun probeChatCompletion(baseUrl: String, apiKey: String, authHeaderStyle: String, provider: String, model: String, prompt: String = "Reply with OK", timeoutMs: Long = 15_000L): InferenceResult =
         withContext(Dispatchers.IO) {
             val started = System.nanoTime()
             if (model.isBlank()) return@withContext InferenceResult(false, 0, null, 0, "A model must be selected explicitly.", "BAD_REQUEST", "NOT_TESTED")
+            if (prompt.isBlank()) return@withContext InferenceResult(false, 0, null, 0, "Enter a message before sending.", "BAD_REQUEST", "NOT_TESTED")
             try {
                 val adapter = ProviderRegistry.resolve(provider)
-                val request = adapter.inferenceRequest(baseUrl, apiKey, authHeaderStyle, model)
+                val request = adapter.inferenceRequest(baseUrl, apiKey, authHeaderStyle, model, prompt.trim())
                 client(timeoutMs).newCall(request.toOkHttpRequest()).execute().use { response ->
                     val body = response.body?.string().orEmpty()
                     val latency = (System.nanoTime() - started) / 1_000_000
@@ -126,7 +127,7 @@ object HealthEngine {
                     if (preview == null) {
                         return@withContext InferenceResult(false, latency, null, response.code, "HTTP succeeded but no model output was found in the response.", "INVALID_RESPONSE", "UNKNOWN")
                     }
-                    InferenceResult(true, latency, preview.take(120), response.code, "Inference returned actual model output.", "OK", "SUPPORTED")
+                    InferenceResult(true, latency, preview.take(4000), response.code, "Inference returned actual model output.", "OK", "SUPPORTED")
                 }
             } catch (error: Exception) {
                 val classified = ErrorClassifier.fromThrowable(error)
