@@ -113,7 +113,7 @@ internal object ProviderRegistry {
     private class OpenAiCompatibleAdapter(override val id: String) : ProviderAdapter {
         override fun modelsRequest(baseUrl: String, apiKey: String, authStyle: String) =
             ProviderRequest("${ProviderRegistry.base(baseUrl)}/models", "GET", ProviderRegistry.authHeaders(id, apiKey, authStyle))
-        override fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String): ProviderRequest {
+        override fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String, prompt: String): ProviderRequest {
             val body = mapOf("model" to model, "messages" to listOf(mapOf("role" to "user", "content" to prompt)), "max_tokens" to 1024, "temperature" to 0.0)
             return ProviderRequest("${ProviderRegistry.base(baseUrl)}/chat/completions", "POST", ProviderRegistry.authHeaders(id, apiKey, authStyle), ProviderRegistry.mapAdapter.toJson(body))
         }
