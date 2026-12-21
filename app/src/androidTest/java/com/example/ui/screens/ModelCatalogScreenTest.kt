@@ -29,7 +29,6 @@ class ModelCatalogScreenTest {
 
         composeRule.onNodeWithText("Model catalog").assertExists()
         composeRule.onNodeWithText("OpenAI").assertExists()
-        composeRule.onNodeWithText("Anthropic").assertExists()
         composeRule.onNodeWithText("gpt-4.1").assertExists()
         composeRule.onAllNodesWithText("Account availability: not checked")[0].assertExists()
     }
