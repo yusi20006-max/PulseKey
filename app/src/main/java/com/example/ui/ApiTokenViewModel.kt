@@ -173,6 +173,10 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    suspend fun importConnections(profiles: List<ApiEndpointEntity>) {
+        repository.importConnections(profiles)
+    }
+
     fun clearHistory() {
         viewModelScope.launch {
             repository.clearHistory()

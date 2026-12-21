@@ -22,6 +22,11 @@ fun SettingsScreen(
     viewModel: ApiTokenViewModel,
     onBack: () -> Unit
 ) {
+    var showPortability by remember { mutableStateOf(false) }
+    if (showPortability) {
+        PortabilityScreen(viewModel = viewModel, onBack = { showPortability = false })
+        return
+    }
     val scope = rememberCoroutineScope()
     var showClearedDialog by remember { mutableStateOf(false) }
     var exportJsonResult by remember { mutableStateOf<String?>(null) }
@@ -62,6 +67,9 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Button(onClick = { showPortability = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Import / Export Connections")
+            }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)

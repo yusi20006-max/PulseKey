@@ -59,6 +59,17 @@ class ApiRepository(
         return id
     }
 
+    suspend fun importConnections(profiles: List<ApiEndpointEntity>) {
+        require(profiles.isNotEmpty())
+        val existing = apiDao.getAllEndpointsSnapshot().map { it.name.trim().lowercase() }.toSet()
+        val names = profiles.map { it.name.trim().lowercase() }
+        require(names.distinct().size == names.size && names.none { it in existing }) {
+            "Duplicate connection name"
+        }
+        val rows = profiles.map { it.copy(id = 0, apiKey = secretStore.encrypt(it.apiKey)) }
+        apiDao.insertImportedEndpoints(rows)
+    }
+
     suspend fun updateEndpoint(endpoint: ApiEndpointEntity) {
         persistEndpoint(endpoint)
         refreshScore(endpoint.id)

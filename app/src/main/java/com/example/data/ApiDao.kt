@@ -28,6 +28,9 @@ interface ApiDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEndpoint(endpoint: ApiEndpointEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertImportedEndpoints(endpoints: List<ApiEndpointEntity>): List<Long>
+
     @Update
     suspend fun updateEndpoint(endpoint: ApiEndpointEntity)
 
