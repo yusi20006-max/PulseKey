@@ -108,10 +108,7 @@ class ApiRepository(
         val latest = latestEndpoint(endpoint.id) ?: current
         persistEndpoint(EndpointStateMerger.afterInference(latest, result))
         refreshScore(endpoint.id)
-        apiDao.insertHistory(CheckHistoryEntity(
-            endpointId = endpoint.id, timestamp = System.currentTimeMillis(), latencyMs = result.latencyMs,
-            statusCode = result.statusCode, resultCode = result.errorCode, message = result.message
-        ))
+        // Interactive chat is deliberately excluded from health-check history.
         return result
     }
 
