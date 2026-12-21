@@ -115,13 +115,13 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
         activeLoadingEndpointId.value = null
     }
 
-    fun probeInference(endpoint: ApiEndpointEntity, model: String, prompt: String = "Reply with OK") {
+    fun sendChatMessage(endpoint: ApiEndpointEntity, model: String, prompt: String) {
         inferenceJob?.cancel()
         inferenceJob = viewModelScope.launch {
             inferenceLoadingEndpointId.value = endpoint.id
             chatResult.value = null
             try {
-                chatResult.value = repository.probeInference(endpoint, model, prompt)
+                chatResult.value = repository.sendChatMessage(endpoint, model, prompt)
             } finally {
                 inferenceLoadingEndpointId.value = null
             }
