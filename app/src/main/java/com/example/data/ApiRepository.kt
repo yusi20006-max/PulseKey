@@ -102,6 +102,23 @@ class ApiRepository(
         return result
     }
 
+    /**
+     * Executes a user-initiated chat request without changing health-check state,
+     * health scores, endpoint metadata, or health-check history.
+     */
+    suspend fun sendChatMessage(endpoint: ApiEndpointEntity, model: String, prompt: String): InferenceResult {
+        val current = latestEndpoint(endpoint.id) ?: endpoint
+        return HealthEngine.probeChatCompletion(
+            current.baseUrl,
+            current.apiKey,
+            current.authHeaderStyle,
+            current.provider,
+            model,
+            prompt,
+            current.timeoutMs
+        )
+    }
+
     suspend fun probeInference(endpoint: ApiEndpointEntity, model: String, prompt: String = "Reply with OK"): InferenceResult {
         val current = latestEndpoint(endpoint.id) ?: endpoint
         val result = HealthEngine.probeChatCompletion(current.baseUrl, current.apiKey, current.authHeaderStyle, current.provider, model, prompt, current.timeoutMs)
