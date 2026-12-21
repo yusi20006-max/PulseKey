@@ -19,7 +19,7 @@ internal data class ProviderRequest(val url: String, val method: String, val hea
 internal interface ProviderAdapter {
     val id: String
     fun modelsRequest(baseUrl: String, apiKey: String, authStyle: String): ProviderRequest
-    fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String): ProviderRequest
+    fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String, prompt: String): ProviderRequest
     fun parseModels(json: String): List<String>
     fun parseInferenceText(json: String): String?
 }
@@ -80,10 +80,10 @@ internal object ProviderRegistry {
         override val id = "gemini"
         override fun modelsRequest(baseUrl: String, apiKey: String, authStyle: String) =
             ProviderRequest("${ProviderRegistry.base(baseUrl)}/models", "GET", ProviderRegistry.authHeaders(id, apiKey, authStyle))
-        override fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String): ProviderRequest {
+        override fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String, prompt: String): ProviderRequest {
             val cleanModel = model.trim().removePrefix("models/").trim('/')
             val encodedModel = URLEncoder.encode(cleanModel, StandardCharsets.UTF_8.name()).replace("+", "%20")
-            val body = """{"contents":[{"parts":[{"text":"Reply with OK"}]}],"generationConfig":{"maxOutputTokens":16,"temperature":0.0}}"""
+            val body = ProviderRegistry.mapAdapter.toJson(mapOf("contents" to listOf(mapOf("parts" to listOf(mapOf("text" to prompt)))), "generationConfig" to mapOf("maxOutputTokens" to 1024, "temperature" to 0.2)))
             return ProviderRequest("${ProviderRegistry.base(baseUrl)}/models/$encodedModel:generateContent", "POST", ProviderRegistry.authHeaders(id, apiKey, authStyle), body)
         }
         override fun parseModels(json: String) = ProviderRegistry.modelIds(json, id)
@@ -99,8 +99,8 @@ internal object ProviderRegistry {
         override val id = "anthropic"
         override fun modelsRequest(baseUrl: String, apiKey: String, authStyle: String) =
             ProviderRequest("${ProviderRegistry.base(baseUrl)}/models", "GET", ProviderRegistry.authHeaders(id, apiKey, authStyle))
-        override fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String): ProviderRequest {
-            val body = mapOf("model" to model, "max_tokens" to 16, "messages" to listOf(mapOf("role" to "user", "content" to "Reply with OK")))
+        override fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String, prompt: String): ProviderRequest {
+            val body = mapOf("model" to model, "max_tokens" to 1024, "messages" to listOf(mapOf("role" to "user", "content" to prompt)))
             return ProviderRequest("${ProviderRegistry.base(baseUrl)}/messages", "POST", ProviderRegistry.authHeaders(id, apiKey, authStyle), ProviderRegistry.mapAdapter.toJson(body))
         }
         override fun parseModels(json: String) = ProviderRegistry.modelIds(json, id)
@@ -113,8 +113,8 @@ internal object ProviderRegistry {
     private class OpenAiCompatibleAdapter(override val id: String) : ProviderAdapter {
         override fun modelsRequest(baseUrl: String, apiKey: String, authStyle: String) =
             ProviderRequest("${ProviderRegistry.base(baseUrl)}/models", "GET", ProviderRegistry.authHeaders(id, apiKey, authStyle))
-        override fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String): ProviderRequest {
-            val body = mapOf("model" to model, "messages" to listOf(mapOf("role" to "user", "content" to "Reply with OK")), "max_tokens" to 16, "temperature" to 0.0)
+        override fun inferenceRequest(baseUrl: String, apiKey: String, authStyle: String, model: String, prompt: String): ProviderRequest {
+            val body = mapOf("model" to model, "messages" to listOf(mapOf("role" to "user", "content" to prompt)), "max_tokens" to 1024, "temperature" to 0.0)
             return ProviderRequest("${ProviderRegistry.base(baseUrl)}/chat/completions", "POST", ProviderRegistry.authHeaders(id, apiKey, authStyle), ProviderRegistry.mapAdapter.toJson(body))
         }
         override fun parseModels(json: String) = ProviderRegistry.modelIds(json, id)

@@ -91,9 +91,9 @@ class ApiRepository(
         return result
     }
 
-    suspend fun probeInference(endpoint: ApiEndpointEntity, model: String): InferenceResult {
+    suspend fun probeInference(endpoint: ApiEndpointEntity, model: String, prompt: String = "Reply with OK"): InferenceResult {
         val current = latestEndpoint(endpoint.id) ?: endpoint
-        val result = HealthEngine.probeChatCompletion(current.baseUrl, current.apiKey, current.authHeaderStyle, current.provider, model, current.timeoutMs)
+        val result = HealthEngine.probeChatCompletion(current.baseUrl, current.apiKey, current.authHeaderStyle, current.provider, model, prompt, current.timeoutMs)
         val latest = latestEndpoint(endpoint.id) ?: current
         persistEndpoint(EndpointStateMerger.afterInference(latest, result))
         refreshScore(endpoint.id)

@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -41,6 +43,8 @@ fun DiagnosticsScreen(
     val inferenceLoadingId by viewModel.inferenceLoadingEndpointId.collectAsState()
 
     var modelInput by remember(endpoint?.selectedModel) { mutableStateOf(endpoint?.selectedModel ?: "") }
+    var chatPrompt by remember { mutableStateOf("") }
+    val chatResult by viewModel.chatResult.collectAsState()
 
     Scaffold(
         topBar = {
@@ -93,6 +97,7 @@ fun DiagnosticsScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .background(MaterialTheme.colorScheme.background)
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -141,13 +146,15 @@ fun DiagnosticsScreen(
                             shape = RoundedCornerShape(12.dp)
                         )
 
+                        OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Chat message") }, placeholder = { Text("Write a prompt for the selected model") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
+
                         if (discoveredList.isNotEmpty()) {
                             Text("Discovered Models (${discoveredList.size}):", style = MaterialTheme.typography.labelMedium)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                discoveredList.take(3).forEach { m ->
+                                discoveredList.forEach { m ->
                                     AssistChip(
                                         onClick = {
                                             modelInput = m
@@ -156,6 +163,18 @@ fun DiagnosticsScreen(
                                         label = { Text(m, maxLines = 1) }
                                     )
                                 }
+                            }
+                        }
+
+                        val knownModels = when {
+                            endpoint.provider.contains("gemini", true) || endpoint.provider.contains("google", true) -> listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
+                            endpoint.provider.contains("anthropic", true) || endpoint.provider.contains("claude", true) -> listOf("claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest")
+                            else -> listOf("gpt-4o-mini", "gpt-4o", "o3-mini")
+                        }
+                        Text("Known model suggestions (not live-verified)", style = MaterialTheme.typography.labelMedium)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            knownModels.filterNot { it in discoveredList }.forEach { model ->
+                                TextButton(onClick = { modelInput = model; viewModel.updateEndpoint(endpoint.copy(selectedModel = model)) }) { Text(model) }
                             }
                         }
 
@@ -173,10 +192,10 @@ fun DiagnosticsScreen(
                             Button(
                                 onClick = {
                                     if (modelInput.isNotBlank()) {
-                                        viewModel.probeInference(endpoint, modelInput)
+                                        viewModel.probeInference(endpoint, modelInput, chatPrompt)
                                     }
                                 },
-                                enabled = modelInput.isNotBlank(),
+                                enabled = modelInput.isNotBlank() && chatPrompt.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -185,6 +204,7 @@ fun DiagnosticsScreen(
                             }
                         }
 
+                        if (chatResult != null) { val result = chatResult!!; Card(modifier = Modifier.fillMaxWidth()) { Column(modifier = Modifier.padding(12.dp)) { Text(if (result.success) "Model response" else "Request failed", fontWeight = FontWeight.Bold); Text(result.preview ?: result.message); Text("HTTP " + result.statusCode + " · " + result.latencyMs + " ms") } } }
                         if (!endpoint.inferencePreview.isNullOrBlank()) {
                             Text("Last Inference Success: \"${endpoint.inferencePreview}\" (${endpoint.inferenceLatencyMs}ms)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981))
                         }
@@ -217,7 +237,7 @@ fun DiagnosticsScreen(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(history) { item ->
