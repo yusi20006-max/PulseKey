@@ -47,8 +47,7 @@ class MainActivity : ComponentActivity() {
                                 viewModel = viewModel,
                                 onNavigateToAdd = { currentScreen = Screen.Add },
                                 onNavigateToDiagnostics = { id -> currentScreen = Screen.Diagnostics(id) },
-                                onNavigateToSettings = { currentScreen = Screen.Settings },
-                                onNavigateToModelCatalog = { id -> currentScreen = Screen.ModelCatalog(id) }
+                                onNavigateToSettings = { currentScreen = Screen.Settings }
                             )
                         }
                         is Screen.Add -> {
