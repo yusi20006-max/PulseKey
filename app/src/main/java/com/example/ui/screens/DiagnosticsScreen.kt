@@ -146,7 +146,7 @@ fun DiagnosticsScreen(
                                 modelInput = it
                                 viewModel.updateEndpoint(endpoint.copy(selectedModel = it))
                             },
-                            label = { Text("Model ID (for Inference Probe)") },
+                            label = { Text("Selected model ID") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp)
@@ -190,7 +190,7 @@ fun DiagnosticsScreen(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.error)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Cancel Inference Probe")
+                                Text("Cancel chat request")
                             }
                         } else {
                             Button(
