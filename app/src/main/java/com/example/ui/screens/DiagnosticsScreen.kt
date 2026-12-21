@@ -182,7 +182,6 @@ fun DiagnosticsScreen(
                         }
 
 
-
                         if (isInferencing) {
                             OutlinedButton(
                                 onClick = { viewModel.cancelInference() },
@@ -197,7 +196,7 @@ fun DiagnosticsScreen(
                             Button(
                                 onClick = {
                                     if (modelInput.isNotBlank()) {
-                                        viewModel.probeInference(endpoint, modelInput, chatPrompt)
+                                        viewModel.sendChatMessage(endpoint, modelInput, chatPrompt)
                                     }
                                 },
                                 enabled = modelInput.isNotBlank() && chatPrompt.isNotBlank(),
@@ -246,7 +245,7 @@ fun DiagnosticsScreen(
                     }
                 }
 
-                Text("Check History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Health-check history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                 if (history.isEmpty()) {
                     Text("No health-check history recorded yet.", color = MaterialTheme.colorScheme.outline)
