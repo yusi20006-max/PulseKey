@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -47,7 +46,7 @@ class ModelCatalogScreenTest {
             }
         }
 
-        composeRule.onAllNodesWithText("Use this model").onFirst().performClick()
+        composeRule.onAllNodesWithText("Use this model")[0].performClick()
         composeRule.runOnIdle { assertEquals("gpt-4.1", selectedModel) }
     }
 }
