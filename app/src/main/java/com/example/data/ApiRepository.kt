@@ -48,6 +48,25 @@ class ApiRepository(
 
     fun getHistoryForEndpoint(endpointId: Long): Flow<List<CheckHistoryEntity>> = apiDao.getHistoryForEndpoint(endpointId)
 
+    fun getCapabilityEvidence(identity: ModelIdentity): Flow<List<CapabilityEvidenceEntity>> =
+        apiDao.getCapabilityEvidence(identity.endpointId, identity.provider, identity.baseUrl, identity.model)
+
+    suspend fun saveCapabilityEvidence(identity: ModelIdentity, evidence: Collection<CapabilityEvidence>) {
+        val rows = evidence.filter { it.testedAt > 0L }.map { item ->
+            CapabilityEvidenceEntity(
+                endpointId = identity.endpointId,
+                provider = identity.provider,
+                baseUrl = identity.baseUrl,
+                model = identity.model,
+                capability = item.capability.name,
+                state = item.state.name,
+                testedAt = item.testedAt,
+                summary = item.summary.take(240)
+            )
+        }
+        if (rows.isNotEmpty()) apiDao.upsertCapabilityEvidence(rows)
+    }
+
     suspend fun addEndpoint(name: String, provider: String, baseUrl: String, apiKey: String, authHeaderStyle: String): Long {
         val entity = ApiEndpointEntity(name = name, provider = provider, baseUrl = baseUrl, apiKey = encryptedApiKey(apiKey), authHeaderStyle = authHeaderStyle)
         val id = apiDao.insertEndpoint(entity)
