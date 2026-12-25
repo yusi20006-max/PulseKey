@@ -20,6 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ApiEndpointEntity
 import com.example.data.CheckHistoryEntity
+import com.example.data.ModelCapability
+import com.example.data.ModelIdentity
+import com.example.data.CapabilityState
 import com.example.data.HealthScoreCalculator
 import com.example.ui.ApiTokenViewModel
 import com.example.ui.components.HealthScoreCard
@@ -44,6 +47,7 @@ fun DiagnosticsScreen(
     var modelInput by remember(endpoint?.selectedModel) { mutableStateOf(endpoint?.selectedModel ?: "") }
     var chatPrompt by remember { mutableStateOf("") }
     val chatResult by viewModel.chatResult.collectAsState()
+    val capabilitySnapshots by viewModel.capabilitySnapshots.collectAsState()
 
     Scaffold(
         topBar = {
@@ -245,6 +249,42 @@ fun DiagnosticsScreen(
                     }
                 }
 
+                // Evidence is tied to this exact endpoint and model; catalog hints never set these states.
+                val capabilitySnapshot = modelInput.takeIf { it.isNotBlank() }?.let {
+                    capabilitySnapshots[ModelIdentity.from(endpoint, it)]
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Selected model capabilities", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Only a successful real chat response verifies text chat. Other capabilities remain untested until their dedicated probes are run.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ModelCapability.values().forEach { capability ->
+                            val state = capabilitySnapshot?.evidence?.get(capability)?.state ?: CapabilityState.NOT_TESTED
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(capability.displayName, style = MaterialTheme.typography.bodyMedium)
+                                Text(state.name, fontWeight = FontWeight.Bold, color = capabilityEvidenceColor(state))
+                            }
+                        }
+                        capabilitySnapshot?.evidence?.get(ModelCapability.CHAT)?.let { evidence ->
+                            Text(
+                                "Evidence: ${evidence.summary} · ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(evidence.testedAt))}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 Text("Health-check history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                 if (history.isEmpty()) {
@@ -327,4 +367,11 @@ private fun capabilityColor(state: String): Color = when (state) {
     "UNSUPPORTED" -> Color(0xFFEF4444)
     "UNKNOWN" -> Color(0xFFF59E0B)
     else -> Color(0xFF64748B)
+}
+
+private fun capabilityEvidenceColor(state: CapabilityState): Color = when (state) {
+    CapabilityState.SUPPORTED -> Color(0xFF10B981)
+    CapabilityState.UNSUPPORTED -> Color(0xFFEF4444)
+    CapabilityState.UNKNOWN -> Color(0xFFF59E0B)
+    CapabilityState.NOT_TESTED -> Color(0xFF64748B)
 }

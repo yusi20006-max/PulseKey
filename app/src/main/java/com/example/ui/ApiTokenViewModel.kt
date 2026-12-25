@@ -7,6 +7,9 @@ import com.example.data.ApiEndpointEntity
 import com.example.data.ApiRepository
 import com.example.data.AppDatabase
 import com.example.data.CheckHistoryEntity
+import com.example.data.CapabilityEvidencePolicy
+import com.example.data.CapabilitySnapshot
+import com.example.data.ModelIdentity
 import com.example.data.SafeTransferManager
 import com.example.data.SecretStore
 import com.example.network.InferenceResult
@@ -45,6 +48,9 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
     val activeLoadingEndpointId = MutableStateFlow<Long?>(null)
     val inferenceLoadingEndpointId = MutableStateFlow<Long?>(null)
     val chatResult = MutableStateFlow<InferenceResult?>(null)
+    // Evidence is scoped to the exact endpoint/provider/base URL/model identity.
+    // It is intentionally session-scoped until the dedicated Room history phase.
+    val capabilitySnapshots = MutableStateFlow<Map<ModelIdentity, CapabilitySnapshot>>(emptyMap())
 
     val filteredEndpoints: StateFlow<List<ApiEndpointEntity>> = combine(
         allEndpoints,
@@ -121,7 +127,11 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
             inferenceLoadingEndpointId.value = endpoint.id
             chatResult.value = null
             try {
-                chatResult.value = repository.sendChatMessage(endpoint, model, prompt)
+                val result = repository.sendChatMessage(endpoint, model, prompt)
+                chatResult.value = result
+                val identity = ModelIdentity.from(endpoint, model)
+                val snapshot = CapabilityEvidencePolicy.afterChatTest(identity, result, System.currentTimeMillis())
+                capabilitySnapshots.value = capabilitySnapshots.value + (identity to snapshot)
             } finally {
                 inferenceLoadingEndpointId.value = null
             }
