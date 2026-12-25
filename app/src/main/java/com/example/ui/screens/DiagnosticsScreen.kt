@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,7 +32,8 @@ import java.util.Locale
 fun DiagnosticsScreen(
     endpointId: Long,
     viewModel: ApiTokenViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToModelCatalog: (Long) -> Unit
 ) {
     val endpoints by viewModel.allEndpoints.collectAsState()
     val endpoint = endpoints.find { it.id == endpointId }
@@ -118,7 +117,7 @@ fun DiagnosticsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Model Discovery & Test Inference", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Model discovery and interactive chat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             if (isDiscovering) {
                                 OutlinedButton(onClick = { viewModel.cancelDiscovery() }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                                     Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -134,19 +133,35 @@ fun DiagnosticsScreen(
                             }
                         }
 
+                        OutlinedButton(
+                            onClick = { onNavigateToModelCatalog(endpoint.id) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Browse model catalog")
+                        }
+
                         OutlinedTextField(
                             value = modelInput,
                             onValueChange = {
                                 modelInput = it
                                 viewModel.updateEndpoint(endpoint.copy(selectedModel = it))
                             },
-                            label = { Text("Model ID (for Inference Probe)") },
+                            label = { Text("Selected model ID") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp)
                         )
 
-                        OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Chat message") }, placeholder = { Text("Write a prompt for the selected model") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
+                        Text("Interactive chat test (separate from health checks)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = chatPrompt,
+                            onValueChange = { chatPrompt = it },
+                            label = { Text("Your message") },
+                            placeholder = { Text("Write a prompt and send it to this model") },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 3,
+                            maxLines = 6
+                        )
 
                         if (discoveredList.isNotEmpty()) {
                             Text("Discovered Models (${discoveredList.size}):", style = MaterialTheme.typography.labelMedium)
@@ -166,17 +181,6 @@ fun DiagnosticsScreen(
                             }
                         }
 
-                        val knownModels = when {
-                            endpoint.provider.contains("gemini", true) || endpoint.provider.contains("google", true) -> listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
-                            endpoint.provider.contains("anthropic", true) || endpoint.provider.contains("claude", true) -> listOf("claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest")
-                            else -> listOf("gpt-4o-mini", "gpt-4o", "o3-mini")
-                        }
-                        Text("Known model suggestions (not live-verified)", style = MaterialTheme.typography.labelMedium)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            knownModels.filterNot { it in discoveredList }.forEach { model ->
-                                TextButton(onClick = { modelInput = model; viewModel.updateEndpoint(endpoint.copy(selectedModel = model)) }) { Text(model) }
-                            }
-                        }
 
                         if (isInferencing) {
                             OutlinedButton(
@@ -186,13 +190,13 @@ fun DiagnosticsScreen(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.error)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Cancel Inference Probe")
+                                Text("Cancel chat request")
                             }
                         } else {
                             Button(
                                 onClick = {
                                     if (modelInput.isNotBlank()) {
-                                        viewModel.probeInference(endpoint, modelInput, chatPrompt)
+                                        viewModel.sendChatMessage(endpoint, modelInput, chatPrompt)
                                     }
                                 },
                                 enabled = modelInput.isNotBlank() && chatPrompt.isNotBlank(),
@@ -200,11 +204,23 @@ fun DiagnosticsScreen(
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Test Inference ('Reply with OK')")
+                                Text("Send message")
                             }
                         }
 
-                        if (chatResult != null) { val result = chatResult!!; Card(modifier = Modifier.fillMaxWidth()) { Column(modifier = Modifier.padding(12.dp)) { Text(if (result.success) "Model response" else "Request failed", fontWeight = FontWeight.Bold); Text(result.preview ?: result.message); Text("HTTP " + result.statusCode + " · " + result.latencyMs + " ms") } } }
+                        if (chatResult != null) {
+                            val result = chatResult!!
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(if (result.success) "Assistant response" else "Chat request failed", fontWeight = FontWeight.Bold)
+                                    Text(result.preview ?: result.message)
+                                    Text("HTTP ${result.statusCode} · ${result.latencyMs} ms", style = MaterialTheme.typography.labelSmall)
+                                    if (!result.success) {
+                                        Text("Check the model ID, API-key permissions, provider quota, and connection URL.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
                         if (!endpoint.inferencePreview.isNullOrBlank()) {
                             Text("Last Inference Success: \"${endpoint.inferencePreview}\" (${endpoint.inferenceLatencyMs}ms)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981))
                         }
@@ -229,20 +245,13 @@ fun DiagnosticsScreen(
                     }
                 }
 
-                Text("Check History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Health-check history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                 if (history.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        Text("No check history recorded yet.", color = MaterialTheme.colorScheme.outline)
-                    }
+                    Text("No health-check history recorded yet.", color = MaterialTheme.colorScheme.outline)
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(history) { item ->
-                            HistoryItemCard(item)
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        history.forEach { item -> HistoryItemCard(item) }
                     }
                 }
             }

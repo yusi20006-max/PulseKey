@@ -14,6 +14,12 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
   @Test
+  fun appLabelUsesPulseKeyBranding() {
+    val appContext = InstrumentationRegistry.getInstrumentation().targetContext
+    assertEquals("PulseKey", appContext.getString(R.string.app_name))
+  }
+
+  @Test
   fun useAppContext() {
     // Context of the app under test.
     val appContext = InstrumentationRegistry.getInstrumentation().targetContext

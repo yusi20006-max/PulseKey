@@ -45,7 +45,7 @@ fun DashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("API Token Manager", fontWeight = FontWeight.Bold) },
+                title = { Text("PulseKey", fontWeight = FontWeight.Bold) },
                 actions = {
                     if (isCheckingAll) {
                         OutlinedButton(

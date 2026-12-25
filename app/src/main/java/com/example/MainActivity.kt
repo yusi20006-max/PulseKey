@@ -15,6 +15,7 @@ import com.example.ui.ApiTokenViewModel
 import com.example.ui.screens.AddEditApiScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DiagnosticsScreen
+import com.example.ui.screens.ModelCatalogScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.MyApplicationTheme
 
@@ -22,6 +23,7 @@ sealed class Screen {
     data object Dashboard : Screen()
     data object Add : Screen()
     data class Diagnostics(val endpointId: Long) : Screen()
+    data class ModelCatalog(val endpointId: Long) : Screen()
     data object Settings : Screen()
 }
 
@@ -60,7 +62,22 @@ class MainActivity : ComponentActivity() {
                             DiagnosticsScreen(
                                 endpointId = screen.endpointId,
                                 viewModel = viewModel,
-                                onBack = { currentScreen = Screen.Dashboard }
+                                onBack = { currentScreen = Screen.Dashboard },
+                                onNavigateToModelCatalog = { id -> currentScreen = Screen.ModelCatalog(id) }
+                            )
+                        }
+                        is Screen.ModelCatalog -> {
+                            BackHandler { currentScreen = Screen.Diagnostics(screen.endpointId) }
+                            val endpoints by viewModel.allEndpoints.collectAsState()
+                            val selectedEndpoint = endpoints.find { it.id == screen.endpointId }
+                            ModelCatalogScreen(
+                                selectedProvider = selectedEndpoint?.provider,
+                                selectedModel = selectedEndpoint?.selectedModel,
+                                onBack = { currentScreen = Screen.Diagnostics(screen.endpointId) },
+                                onSelectModel = { model ->
+                                    selectedEndpoint?.let { viewModel.updateEndpoint(it.copy(selectedModel = model)) }
+                                    currentScreen = Screen.Diagnostics(screen.endpointId)
+                                }
                             )
                         }
                         is Screen.Settings -> {
