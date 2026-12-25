@@ -12,13 +12,6 @@ enum class ModelCapability(val displayName: String) {
     EMBEDDINGS("Embeddings")
 }
 
-enum class CapabilityState {
-    SUPPORTED,
-    UNSUPPORTED,
-    UNKNOWN,
-    NOT_TESTED
-}
-
 /** Identity prevents evidence from leaking across endpoints or model selections. */
 data class ModelIdentity(
     val endpointId: Long,
