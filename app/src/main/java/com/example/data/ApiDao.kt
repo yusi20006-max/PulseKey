@@ -48,4 +48,13 @@ interface ApiDao {
 
     @Query("DELETE FROM check_history")
     suspend fun clearAllHistory()
+
+    @Query("SELECT * FROM capability_evidence WHERE endpointId = :endpointId AND provider = :provider AND baseUrl = :baseUrl AND model = :model ORDER BY capability")
+    fun getCapabilityEvidence(endpointId: Long, provider: String, baseUrl: String, model: String): Flow<List<CapabilityEvidenceEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCapabilityEvidence(evidence: List<CapabilityEvidenceEntity>)
+
+    @Query("DELETE FROM capability_evidence WHERE endpointId = :endpointId")
+    suspend fun deleteCapabilityEvidenceForEndpoint(endpointId: Long)
 }
