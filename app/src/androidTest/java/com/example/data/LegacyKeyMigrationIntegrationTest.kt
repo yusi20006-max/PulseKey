@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LegacyKeyMigrationIntegrationTest {
     @Test
-    fun version2DatabaseMigratesToV4AndRepositoryEncryptsLegacyApiKey() = runBlocking {
+    fun version2DatabaseMigratesToV5AndRepositoryEncryptsLegacyApiKey() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val databaseName = "pulsekey_legacy_key_migration_integration_test.db"
         context.deleteDatabase(databaseName)
@@ -25,7 +25,7 @@ class LegacyKeyMigrationIntegrationTest {
         createVersion2Database(context, databaseName, legacyApiKey)
 
         val database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
-            .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
 
@@ -33,7 +33,7 @@ class LegacyKeyMigrationIntegrationTest {
             // Opening Room must perform the real on-disk v2 -> v4 migration.
             val migratedRow = database.apiDao().getEndpointByIdSync(41L)
             assertNotNull(migratedRow)
-            assertEquals(4, database.openHelper.readableDatabase.version)
+            assertEquals(5, database.openHelper.readableDatabase.version)
             assertEquals(legacyApiKey, migratedRow!!.apiKey)
 
             // The repository startup migration must replace plaintext in the database.
