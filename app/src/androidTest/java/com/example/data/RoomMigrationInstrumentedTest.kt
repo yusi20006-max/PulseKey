@@ -14,12 +14,12 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RoomMigrationInstrumentedTest {
     @Test
-    fun migratesVersion2To4WithoutDroppingProfilesOrHistory() = runBlocking {
+    fun migratesVersion2To5WithoutDroppingProfilesOrHistory() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.deleteDatabase(AppDatabase.DATABASE_NAME)
         createVersion2Database(context)
         val database = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.DATABASE_NAME)
-            .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .allowMainThreadQueries().build()
         try {
             val endpoint = database.apiDao().getEndpointByIdSync(41L)
