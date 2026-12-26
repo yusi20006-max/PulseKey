@@ -9,6 +9,7 @@ import com.example.data.AppDatabase
 import com.example.data.CheckHistoryEntity
 import com.example.data.CapabilityEvidencePolicy
 import com.example.data.CapabilitySnapshot
+import com.example.data.CapabilityEvidenceEntity
 import com.example.data.ModelIdentity
 import com.example.data.SafeTransferManager
 import com.example.data.SecretStore
@@ -132,6 +133,7 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
                 val identity = ModelIdentity.from(endpoint, model)
                 val snapshot = CapabilityEvidencePolicy.afterChatTest(identity, result, System.currentTimeMillis())
                 capabilitySnapshots.value = capabilitySnapshots.value + (identity to snapshot)
+                repository.saveCapabilityEvidence(identity, snapshot.evidence.values)
             } finally {
                 inferenceLoadingEndpointId.value = null
             }
@@ -168,6 +170,9 @@ class ApiTokenViewModel(application: Application) : AndroidViewModel(application
     fun getHistory(endpointId: Long): Flow<List<CheckHistoryEntity>> {
         return repository.getHistoryForEndpoint(endpointId)
     }
+
+    fun getCapabilityEvidence(identity: ModelIdentity): Flow<List<CapabilityEvidenceEntity>> =
+        repository.getCapabilityEvidence(identity)
 
     suspend fun exportSnapshot(
         endpoints: List<ApiEndpointEntity>,
